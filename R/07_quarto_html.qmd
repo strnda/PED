@@ -1,5 +1,5 @@
 ---
-title: "Interactive Reporting with Quarto, Plotly, and Leaflet"
+title: "7. Interactive Reporting with Quarto, Plotly, and Leaflet"
 author: ""
 date: today
 format:
