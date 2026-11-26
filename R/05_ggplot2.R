@@ -1,5 +1,5 @@
 # ==============================================================================
-# 05 GRAMMER OF GRAPHICSWITH GGPLOT2
+# 5. GRAMMER OF GRAPHICSWITH GGPLOT2
 # ==============================================================================
 # OUTLINE:
 #   1. The Grammar of Graphics Philosophy: Data + Aesthetics + Geoms
