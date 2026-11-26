@@ -1,0 +1,361 @@
+---
+title: "Interactive Reporting with Quarto, Plotly, and Leaflet"
+author: ""
+date: today
+format:
+  html:
+    theme: cosmo
+    toc: true
+    toc-depth: 3
+    code-fold: true
+    code-tools: true
+    embed-resources: true
+toc: true               # Automatic Table of Contents
+toc-depth: 3            # Include up to ### headings in TOC
+code-fold: true         # Collapse code chunks by default (clickable to expand)
+code-tools: true        # Add a "Code" menu in the top-right to view/copy source
+embed-resources: true   # CRITICAL: Bundles HTML, JS, CSS, and widgets into ONE standalone file
+execute:
+  echo: true                # Show R code in the rendered report
+warning: false            # Suppress package startup/plotting warnings in final output
+message: false            # Suppress informational messages
+editor_options: 
+  chunk_output_type: console
+---
+
+<!--
+==============================================================================
+07. INTERACTIVE REPORTING WITH QUARTO, PLOTLY, AND LEAFLET
+==============================================================================
+OUTLINE:
+1. The Quarto Mental Model: YAML + Markdown + Executable Code Chunks
+2. Environment Setup & Spatial CRS Recap (The EPSG:4326 Gotcha)
+3. Interactive Plots with plotly:
+A. Quick Conversion via ggplotly() + Custom Hover Tooltips
+B. Native plot_ly() with Range Sliders & Buttons
+4. Interactive Web Maps with leaflet:
+A. Basemaps, Circle Markers, and Dynamic Color Palettes
+B. Rich HTML Popups, Legends, and Layer Controls (RCzechia Polygons)
+5. Quarto Layout Superpowers: Tabsets, Callouts, and Multi-Column Grids
+==============================================================================
+-->
+
+## 1. The Quarto Mental Model
+
+Quarto (`.qmd`) is the next-generation successor to R Markdown. It weaves together three components into a single reproducible document (HTML, PDF, Word, or RevealJS slides):
+
+1. **YAML Header (`---`)**: Global document metadata, output format, themes, and default chunk behavior.
+2. **Markdown Prose**: Formatted text, headings, callouts, and layout containers.
+3. **Executable Code Chunks (`{r}`)**: R (or Python/Julia) code evaluated dynamically when you click **Render** (or run `quarto render 07_quarto_plotly_leaflet.qmd` in the terminal).
+
+::: {.callout-tip}
+## PRO-TIP: Standalone Sharing (`embed-resources: true`)
+Interactive `plotly` and `leaflet` widgets rely on JavaScript libraries. Setting `embed-resources: true` in the YAML header packages everything into a **single self-contained `.html` file** that you can email or upload without breaking the charts or maps.
+:::
+
+---
+
+## 2. Environment Setup & Data Preparation
+
+Notice the `#|` ("hash-pipe") syntax at the top of the chunk below. In Quarto, chunk-level options live *inside* the chunk rather than inside `{r ...}`.
+
+```{r}
+#| label: setup
+#| code-summary: "Show package loading & data prep"
+
+# ==============================================================================
+# 1. PACKAGE INSTALLATION & LOADING
+# ==============================================================================
+
+lop <- c("data.table", "ggplot2", "scales", "viridis",
+         "sf", "RCzechia", "plotly", "leaflet", "htmltools")
+
+to_install <- setdiff(x = lop, 
+                      y = .packages(all.available = TRUE))
+if (length(to_install)) install.packages(pkgs = to_install)
+
+invisible(lapply(X = lop, 
+                 FUN = library, 
+                 character.only = TRUE))
+rm(lop, to_install)
+
+# ==============================================================================
+# 2. RECAP: LOADING / PREPARING THE CHMI DATASET
+# ==============================================================================
+# TEACHING GOTCHA: Quarto renders in a FRESH, ISOLATED R session!
+# Objects sitting in your RStudio Global Environment (like 'dt' from script 04)
+# are NOT visible to Quarto unless you explicitly load them from disk inside
+# the .qmd file (e.g., dt <- readRDS("data/chmi_clean.rds")).
+#
+# For this learning script to render standalone out-of-the-box, we check if
+# 'chmi_clean.rds' exists; if not, we generate a realistic synthetic fallback
+# matching the exact schema of 'dt' from scripts 04-06.
+
+if (file.exists("chmi_clean.rds")) {
+  
+  dt <- readRDS(file = "chmi_clean.rds")
+} else {
+  
+  set.seed(42)
+  stations_ref <- data.table(station_id = c("Modletin_21778", "Churanov_11457", "Kocelovice_11487",
+                                            "Svratouch_11683", "LysaHora_11787", "Pribyslav_11659"),
+                             location   = c("Modletín", "Churáňov", "Kocelovice",
+                                            "Svratouch", "Lysá hora", "Přibyslav"),
+                             region     = c("Kraj Vysočina", "Jihočeský", "Jihočeský",
+                                            "Pardubický", "Moravskoslezský", "Kraj Vysočina"),
+                             lon        = c(15.72, 13.61, 13.84, 16.03, 18.45, 15.76),
+                             lat        = c(49.80, 49.07, 49.47, 49.73, 49.55, 49.58),
+                             elevation  = c(585, 1118, 519, 737, 1322, 533))
+  
+  dates <- seq.Date(from = as.Date("1990-01-01"),
+                    to = as.Date("2024-12-01"),
+                    by = "month")
+  
+  dt <- rbindlist(
+    lapply(X = seq_len(nrow(stations_ref)),
+           FUN = function(i) {
+             
+             st <- stations_ref[i]
+             
+             n  <- length(dates)
+             
+             yr <- as.integer(format(dates, "%Y"))
+             
+             rbind(
+               data.table(st, date = dates, year = yr, variable = "rain",
+                          val = round(rgamma(n, shape = 2.5, scale = 25 + st$elevation / 40), 1)),
+               data.table(st, date = dates, year = yr, variable = "pH",
+                          val = round(pmin(7.2, 4.3 + (yr - 1990) * 0.045 + rnorm(n, 0, 0.35)), 2)),
+               data.table(st, date = dates, year = yr, variable = "SO4(2-)",
+                          val = round(pmax(150, 4500 * exp(-0.07 * (yr - 1990)) + rnorm(n, 0, 350)), 0))
+             )
+           }))
+}
+
+# Prepare station-level spatial summary (same logic as 06_sf.R)
+station_summary <- dt[variable == "rain" & lon > 0 & lat > 0,
+                      .(mean_rain = round(mean(val, na.rm = TRUE), 1),
+                        max_rain  = round(max(val, na.rm = TRUE), 1),
+                        n_obs     = .N,
+                        location  = location[1],
+                        region    = region[1],
+                        elevation = elevation[1],
+                        lon       = lon[1],
+                        lat       = lat[1]),
+                      by = station_id]
+
+# Convert to sf in WGS84 (EPSG:4326)
+sf_stations_wgs <- st_as_sf(x = station_summary,
+                            coords = c("lon", "lat"),
+                            crs = 4326)
+```
+
+---
+
+## 3. Interactive Visualization with `plotly`
+
+`plotly` turns static charts into interactive HTML/JavaScript widgets supporting **zooming, panning, hover tooltips, and legend toggling**. There are two main workflows in R:
+
+1. **`ggplotly()`**: Build a standard `ggplot2` chart, then wrap it in `ggplotly()`. Fastest path if you already know `ggplot2`.
+2. **`plot_ly()`**: Native Plotly syntax (piped with `|>`). Gives full access to range sliders, dropdown menus, and 3D plots.
+
+### A. Upgrading `ggplot2` with `ggplotly()` & Custom Tooltips
+
+```{r}
+#| label: plotly-ggplotly
+#| fig-cap: "Interactive regional sulfate decline. Hover over points for details; double-click the legend to isolate a region."
+
+# Aggregate annual mean SO4(2-) by region
+regional_so4 <- dt[variable == "SO4(2-)",
+                   .(mean_so4 = round(mean(val, na.rm = TRUE), 1),
+                     n_samples = .N),
+                   by = .(region, year)]
+
+# PRO-TIP: Use a dummy 'text' aesthetic inside aes() to craft clean HTML tooltips.
+# Then pass tooltip = "text" to ggplotly() so it doesn't print raw variable names.
+p_so4 <- ggplot(data = regional_so4,
+                mapping = aes(x = year,
+                              y = mean_so4,
+                              color = region,
+                              group = region,
+                              text = paste0("<b>Region:</b> ", region,
+                                            "<br><b>Year:</b> ", year,
+                                            "<br><b>Mean SO4(2-):</b> ", mean_so4, " ug/l",
+                                            "<br><b>Samples:</b> ", n_samples))) +
+  geom_line(linewidth = 0.8, 
+            alpha = 0.85) +
+  geom_point(size = 1.6) +
+  scale_color_viridis_d(option = "turbo",
+                        name = "Region") +
+  scale_y_continuous(labels = label_comma()) +
+  labs(title = "Atmospheric Desulfurization by Region",
+       x = "Year",
+       y = "Mean SO4(2-) [ug/l]") +
+  theme_minimal()
+
+# Convert static ggplot into an interactive plotly widget:
+ggplotly(p = p_so4,
+         tooltip = "text") |>
+  layout(hovermode = "closest")
+```
+
+### B. Native `plot_ly()` with Time-Series Range Slider
+
+```{r}
+#| label: plotly-native
+#| fig-cap: "Interactive monthly precipitation hyetograph with a built-in range slider."
+
+# Filter a single station for a detailed hyetograph
+st_focus <- dt[location == "Modletín" & variable == "rain"]
+
+# Native plot_ly() uses formula syntax (~col_name) to map columns to visual channels
+plot_ly(data = st_focus,
+        x = ~date,
+        y = ~val,
+        type = "bar",
+        marker = list(color = "#3498db"),
+        hovertemplate = paste("<b>Date:</b> %{x|%Y-%m}<br>",
+                              "<b>Precipitation:</b> %{y:.1f} mm",
+                              "<extra></extra>")) |> # <extra></extra> hides the trace name box
+  layout(title = "Monthly Precipitation Hyetograph: Modletín",
+         yaxis = list(title = "Precipitation [mm]"),
+         xaxis = list(title = "",
+                      # Add quick zoom buttons (1Y, 5Y, 10Y, All)
+                      rangeselector = list(
+                        buttons = list(list(count = 1, 
+                                            label = "1y", 
+                                            step = "year", 
+                                            stepmode = "backward"),
+                                       list(count = 5, 
+                                            label = "5y", 
+                                            step = "year",
+                                            stepmode = "backward"),
+                                       list(count = 10, 
+                                            label = "10y", 
+                                            step = "year", 
+                                            stepmode = "backward"),
+                                       list(step = "all",
+                                            label = "All"))),
+                      # Add an interactive mini-map slider below the x-axis
+                      rangeslider = list(type = "date"))
+  )
+```
+
+---
+
+## 4. Interactive Web Maps with `leaflet`
+
+`leaflet` wraps the popular Leaflet.js library to create zoomable, pannable web maps with tiled basemaps, interactive markers, and polygon overlays.
+
+::: {.callout-warning}
+## TEACHING GOTCHA: The CRS Trap (EPSG:5514 vs. EPSG:4326)
+In `06_sf.R`, we projected our stations to **S-JTSK (EPSG:5514)** so we could measure distances and areas in meters.
+**Leaflet ONLY accepts unprojected WGS84 latitude/longitude (EPSG:4326)!** If you pass an EPSG:5514 `sf` object to `leaflet()`, your points will vanish or trigger a warning. Always run `st_transform(x, crs = 4326)` first.
+:::
+
+```{r}
+#| label: leaflet-map
+#| fig-cap: "Interactive CHMI station map. Click any station for summary stats, or toggle basemaps and regional borders in the top-right menu."
+
+# 1. Load official Czech regional boundaries via RCzechia and ensure WGS84
+sf_kraje <- st_transform(x = kraje(resolution = "low"), 
+                         crs = 4326)
+
+# 2. Create a continuous color palette function mapped to max precipitation
+pal_rain <- colorNumeric(palette = "viridis",
+                         domain = sf_stations_wgs$max_rain,
+                         reverse = TRUE)
+
+# 3. Build rich HTML popups (displayed on click)
+station_popups <- paste0(
+  "<strong>", sf_stations_wgs$location, "</strong> (", sf_stations_wgs$region, ")<br/>",
+  "<hr style='margin:4px 0;'/>",
+  "<b>Elevation:</b> ", sf_stations_wgs$elevation, " m a.s.l.<br/>",
+  "<b>Mean Monthly Rain:</b> ", sf_stations_wgs$mean_rain, " mm<br/>",
+  "<b>Max Monthly Rain:</b> ", sf_stations_wgs$max_rain, " mm<br/>",
+  "<b>Observations:</b> ", sf_stations_wgs$n_obs
+)
+
+# 4. Assemble the Leaflet map layer-by-layer using the native pipe (|>)
+leaflet(data = sf_stations_wgs) |>
+  # --- BASEMAPS (Background Tiles) ---
+  addProviderTiles(provider = providers$CartoDB.Positron,
+                   group = "Light (CartoDB)") |>
+  addProviderTiles(provider = providers$OpenTopoMap,
+                   group = "Topographic") |>
+  addProviderTiles(provider = providers$Esri.WorldImagery,
+                   group = "Satellite") |>
+  # --- POLYGON OVERLAY (Czech Regions) ---
+  addPolygons(data = sf_kraje,
+              fillColor = "transparent",
+              color = "#555555",
+              weight = 1.2,
+              opacity = 0.7,
+              label = ~NAZ_CZNUTS3,       # Hover label showing region name
+              group = "Regional Borders") |>
+  # --- POINT LAYER (Weather Stations) ---
+  addCircleMarkers(radius = ~scales::rescale(elevation, to = c(6, 15)), # Size proportional to elevation
+                   fillColor = ~pal_rain(max_rain),                     # Color mapped to max rainfall
+                   color = "#222222",
+                   weight = 1,
+                   fillOpacity = 0.85,
+                   popup = station_popups,                              # Click popup (HTML)
+                   label = ~paste0(location, " (", elevation, " m)"),   # Quick hover tooltip
+                   group = "CHMI Stations") |>
+  # --- LEGEND & LAYER SWITCHER ---
+  addLegend(position = "bottomright",
+            pal = pal_rain,
+            values = ~max_rain,
+            title = "Max Rain [mm]",
+            opacity = 0.9) |>
+  addLayersControl(baseGroups = c("Light (CartoDB)", "Topographic", "Satellite"),
+                   overlayGroups = c("CHMI Stations", "Regional Borders"),
+                   options = layersControlOptions(collapsed = FALSE))
+```
+
+---
+
+## 5. Quarto Layout Superpowers: Tabsets
+
+When presenting multiple related views (e.g., pH recovery vs. raw summary table), use a **panel tabset** (`::: {.panel-tabset}`) to keep the report clean and scannable.
+
+::: {.panel-tabset}
+
+### Acid Rain Recovery (Interactive)
+
+```{r}
+#| label: tab-ph
+
+dt[, decade := as.factor((year %/% 10) * 10)]
+
+p_ph <- ggplot(data = dt[variable == "pH" & val >= 3 & val <= 9],
+               mapping = aes(x = decade,
+                             y = val, 
+                             fill = decade)) +
+  geom_boxplot(alpha = 0.75,
+               outlier.alpha = 0.3) +
+  geom_hline(yintercept = 5.6,
+             linetype = "dashed",
+             color = "darkred") +
+  scale_fill_viridis_d(option = "mako") +
+  labs(title = "Precipitation pH Recovery by Decade",
+       x = "Decade", 
+       y = "pH Value") +
+  theme_minimal() +
+  theme(legend.position = "none")
+
+ggplotly(p = p_ph)
+```
+
+### Station Summary Table
+
+```{r}
+#| label: tab-table
+
+# knitr::kable() renders clean Markdown/HTML tables inside Quarto
+knitr::kable(x = station_summary[, .(location, region, elevation, mean_rain, max_rain, n_obs)],
+             col.names = c("Station", "Region", "Elevation [m]", "Mean Rain [mm]", "Max Rain [mm]", "Obs."),
+             caption = "Summary of monitored CHMI stations.")
+```
+
+:::
