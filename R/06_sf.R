@@ -1,5 +1,5 @@
 # ==============================================================================
-# 4. ADVANCED SPATIAL ANALYSIS WORKFLOW WITH sf
+# 6. ADVANCED SPATIAL ANALYSIS WORKFLOW WITH sf
 # ==============================================================================
 # Objective:
 #   1. Construct and inspect spatial polygons (simulating boundary shapefiles).
