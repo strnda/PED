@@ -1,0 +1,17 @@
+Global Evaporation Explorer
+Course: Presentation of Environmental Data (PED)
+Submitted by: Fariba Naghizadeh Avilagh
+Submitted to: Filip Strnad
+Shiny application: https://01a2655e-0f96-95d3-a24c-6167f7543b0f.share.connect.posit.cloud/ 
+GitHub repository: https://github.com/FaribaNA/tidy_evap
+Project description
+This project presents an interactive Shiny application for analyzing evaporation and extreme evaporation events (Markonis 2025) using FLUXNET and GLEAM datasets during 2000–2022.
+Key features
+    • Interactive scientific maps for exploring monitoring stations and spatial variability.
+    • Daily, monthly and annual evaporation time series.
+    • Model evaluation using RMSE, MAE, correlation, bias and Nash–Sutcliffe efficiency.
+    • Annual extreme evaporation statistics and daily extreme-event visualization.
+    • Exploratory plots including boxplots, density plots, violin plots and raincloud plots.
+    • Advanced regional time series showing temporal and spatial variability across stations.
+    • Customizable color palettes, plotting ranges, station marker sizes and data downloads.
+The application was developed in R using Shiny, ggplot2, data.table, leaflet, plotly and other supporting packages. Its main purpose is to facilitate interactive environmental data exploration, visualization and model comparison.
