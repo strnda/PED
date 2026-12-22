@@ -1,0 +1,32 @@
+Name: Ijaz Azeem Khan
+
+Shiny App Link: https://skineffectexplorer.shinyapps.io/skin-effect-explorer/
+
+Project title: Skin Effect Explorer - evaluation of the skin effect from a pumping test
+
+Project description:
+Over time, water wells clog. Fine particles, mineral incrustation and biofouling create an additional
+hydraulic resistance around the well screen, called the skin effect. This app evaluates the skin factor W
+from constant-rate pumping tests and compares two methods:
+(A) the classic Cooper-Jacob method with the skin factor inserted, which needs the late part of the test, and
+(B) the early-time method of Kahuda & Pech (2020), which uses only the first minutes of the test, when
+wellbore storage dominates. The app is connected to my diploma thesis topic.
+
+Data:
+All data are SYNTHETIC. I generated six pumping tests (four field-type wells and two physical-model runs)
+from the analytical solution for a well with wellbore storage and skin (Laplace transform, Stehfest
+inversion). I then added realistic logger noise, sensor resolution, pumping-rate fluctuation and logger
+drop-outs. Because the true parameters are known, the app shows how accurately each method recovers them.
+
+Key features:
+- Overview: value boxes with the reference W, W from both methods and well efficiency
+- Data & QA: raw logger records, data quality checks, conversion to drawdown, CSV download
+- Diagnostic plot: log-log plot with the Bourdet derivative, showing the wellbore storage, transition and radial flow periods
+- Method A: Cooper-Jacob fits for the observation and pumped wells, with adjustable fitting windows
+- Method B: step-by-step early-time evaluation (C, C_D, line of maximum slope, t*, s*, W)
+- Ideal vs real well: forward model check and the additional (skin) drawdown
+- Sensitivity: effect of storativity and of the fitting-window choice on W
+- Comparison: all tests, plus an evaluation of well rehabilitation (before vs after cleaning)
+- Simulator: design your own pumping test and see when each method works or fails
+
+Packages: shiny, bslib, plotly, DT (hydraulic calculations written in base R).
