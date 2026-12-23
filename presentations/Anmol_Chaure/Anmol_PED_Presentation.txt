@@ -1,0 +1,7 @@
+Project: Foodborne Zoonoses across EU explorer
+
+Interactive R Shiny app showing salmonellosis and campylobacteriosis cases in
+EU/EEA countries (ECDC, 2014-2023) with ERA5 temperature and
+precipitation.
+
+Live app: https://chaurea.shinyapps.io/foodbornezoonoses_explorer/
